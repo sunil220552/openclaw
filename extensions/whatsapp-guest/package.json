@@ -1,0 +1,33 @@
+{
+  "name": "@openclaw/whatsapp-guest",
+  "version": "2026.2.18",
+  "description": "OpenClaw WhatsApp Guest Experience channel plugin via browser automation",
+  "type": "module",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.39.0",
+    "playwright-core": "^1.58.2"
+  },
+  "devDependencies": {
+    "openclaw": "workspace:*"
+  },
+  "openclaw": {
+    "extensions": [
+      "./index.ts"
+    ],
+    "channel": {
+      "id": "whatsapp-guest",
+      "label": "WhatsApp Guest",
+      "selectionLabel": "WhatsApp Guest (invite link, no phone required)",
+      "docsPath": "/channels/whatsapp-guest",
+      "docsLabel": "whatsapp-guest",
+      "blurb": "WhatsApp guest chat via invite link; no phone number or unofficial libraries needed.",
+      "order": 56,
+      "quickstartAllowFrom": false
+    },
+    "install": {
+      "npmSpec": "@openclaw/whatsapp-guest",
+      "localPath": "extensions/whatsapp-guest",
+      "defaultChoice": "npm"
+    }
+  }
+}

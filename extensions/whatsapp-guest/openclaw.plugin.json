@@ -1,0 +1,9 @@
+{
+  "id": "whatsapp-guest",
+  "channels": ["whatsapp-guest"],
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  }
+}
