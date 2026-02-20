@@ -2,16 +2,36 @@
 // WhatsApp frequently changes class names; keep selectors broad and attribute-based.
 
 export const SELECTORS = {
-  // ── Guest registration flow ──
-  tosAcceptButton: {
+  // ── Guest registration flow (two-step) ──
+  // Step 1: Landing page — "Chat as guest" button (outlined, below "Download WhatsApp")
+  chatAsGuestButton: {
+    texts: ["Chat as guest"],
+  },
+  // Step 2: Modal — name input + "Continue as guest" button
+  continueAsGuestButton: {
     texts: ["Continue as guest", "Accept and continue", "Continue"],
   },
   nameInput: 'input[type="text"]',
   nameInputContentEditable: "[contenteditable='true'][data-tab]",
 
+  // ── Notification dialogs ──
+  notificationDismiss: {
+    texts: ["Maybe later", "Not now", "Block"],
+  },
+
   // ── Chat interface ──
-  chatInput: '[contenteditable="true"][aria-label="Type a message"]',
-  chatInputFallback: 'footer [contenteditable="true"]',
+  // WhatsApp guest uses a native <textarea> (NOT contenteditable div).
+  // Primary: textarea#guest-chat-input with aria-label="Type a message".
+  chatInputSelectors: [
+    "textarea#guest-chat-input",
+    'textarea[aria-label="Type a message"]',
+    '[contenteditable="true"][aria-label="Type a message"]',
+    '[contenteditable="true"][aria-placeholder="Type a message"]',
+    'footer [contenteditable="true"]',
+  ],
+  chatInputPlaceholderText: "Type a message",
+  chatInput: "textarea#guest-chat-input",
+  chatInputFallback: 'textarea[aria-label="Type a message"]',
   sendButton: '[aria-label="Send"]',
 
   // ── Messages ──
@@ -27,5 +47,8 @@ export const SELECTORS = {
   invalidInvite: '[class*="invalid"]',
 } as const;
 
-// Button text patterns for the ToS / "Continue as guest" screen.
-export const TOS_BUTTON_TEXTS = SELECTORS.tosAcceptButton.texts;
+// All button texts across both steps (for backward compat).
+export const TOS_BUTTON_TEXTS = [
+  ...SELECTORS.chatAsGuestButton.texts,
+  ...SELECTORS.continueAsGuestButton.texts,
+];

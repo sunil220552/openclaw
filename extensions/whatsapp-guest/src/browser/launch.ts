@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { execSync, spawn, type ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
 import * as net from "node:net";
 import * as os from "node:os";
@@ -93,12 +93,88 @@ async function waitForCdp(port: number, timeoutMs = 15_000): Promise<string> {
   throw new Error(`Chrome CDP did not become ready on port ${port} within ${timeoutMs}ms`);
 }
 
+// ── Kill stale Chrome processes using our userDataDir ──
+
+function killStaleChrome(userDataDir: string): void {
+  try {
+    const resolvedDir = path.resolve(userDataDir);
+    // Find processes with our userDataDir in their command line.
+    const output = execSync(`pgrep -f "user-data-dir=${resolvedDir}" 2>/dev/null || true`, {
+      encoding: "utf-8",
+      timeout: 5000,
+    }).trim();
+    if (!output) return;
+
+    const pids = output
+      .split("\n")
+      .map((s) => parseInt(s.trim(), 10))
+      .filter((n) => !isNaN(n) && n !== process.pid);
+
+    if (pids.length > 0) {
+      console.log(`[whatsapp-guest] Killing ${pids.length} stale Chrome process(es)...`);
+      for (const pid of pids) {
+        try {
+          process.kill(pid, "SIGTERM");
+        } catch {
+          // Already dead
+        }
+      }
+      // Give them a moment to exit.
+      const deadline = Date.now() + 3000;
+      while (Date.now() < deadline) {
+        const stillAlive = pids.some((pid) => {
+          try {
+            process.kill(pid, 0);
+            return true;
+          } catch {
+            return false;
+          }
+        });
+        if (!stillAlive) break;
+        // Synchronous sleep via busy-wait (only during startup).
+        const waitUntil = Date.now() + 100;
+        while (Date.now() < waitUntil) {
+          /* spin */
+        }
+      }
+      // Force-kill any survivors.
+      for (const pid of pids) {
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {
+          // Already dead
+        }
+      }
+    }
+  } catch {
+    // pgrep not available or other error -- proceed anyway.
+  }
+}
+
+// ── Remove Chrome lock files ──
+
+function removeLockFiles(userDataDir: string): void {
+  const lockFiles = ["SingletonLock", "SingletonCookie", "SingletonSocket"];
+  for (const name of lockFiles) {
+    const lockPath = path.join(userDataDir, name);
+    try {
+      fs.unlinkSync(lockPath);
+    } catch {
+      // Doesn't exist or can't remove -- fine.
+    }
+  }
+}
+
 // ── Main launch ──
 
 export async function launchChrome(config: WhatsAppGuestConfig): Promise<BrowserSession> {
   const chromePath = findChrome(config.chromePath);
   const userDataDir = path.resolve(config.userDataDir);
   fs.mkdirSync(userDataDir, { recursive: true });
+
+  // Kill any stale Chrome processes using our userDataDir and clean up locks.
+  killStaleChrome(userDataDir);
+  removeLockFiles(userDataDir);
 
   const cdpPort = await findAvailablePort(19222);
 
@@ -118,6 +194,7 @@ export async function launchChrome(config: WhatsAppGuestConfig): Promise<Browser
   // Open a blank tab so CDP has a target.
   args.push("about:blank");
 
+  console.log(`[whatsapp-guest] Spawning Chrome on CDP port ${cdpPort}...`);
   const proc = spawn(chromePath, args, {
     stdio: "pipe",
     env: { ...process.env, HOME: os.homedir() },
@@ -136,13 +213,25 @@ export async function launchChrome(config: WhatsAppGuestConfig): Promise<Browser
     console.error(`[whatsapp-guest] Chrome process error: ${err.message}`);
   });
 
+  // Detect early exit.
+  let earlyExit = false;
+  proc.on("exit", (code) => {
+    if (code !== null && code !== 0) {
+      earlyExit = true;
+      console.error(`[whatsapp-guest] Chrome exited early with code ${code}`);
+    }
+  });
+
   let wsUrl: string;
   try {
     wsUrl = await waitForCdp(cdpPort);
   } catch (err) {
     proc.kill("SIGKILL");
+    const exitInfo = earlyExit
+      ? " (Chrome exited early -- is another instance using this profile?)"
+      : "";
     throw new Error(
-      `Failed to launch Chrome for WhatsApp guest.\nChrome: ${chromePath}\nPort: ${cdpPort}\nStderr: ${stderrBuf.slice(-500)}\n${String(err)}`,
+      `Failed to launch Chrome for WhatsApp guest.${exitInfo}\nChrome: ${chromePath}\nPort: ${cdpPort}\nStderr: ${stderrBuf.slice(-500)}\n${String(err)}`,
     );
   }
 

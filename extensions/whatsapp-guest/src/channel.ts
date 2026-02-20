@@ -1,9 +1,18 @@
-import { DEFAULT_ACCOUNT_ID, type ChannelPlugin, type OpenClawConfig } from "openclaw/plugin-sdk";
+import * as os from "node:os";
+import * as path from "node:path";
+import {
+  buildChannelConfigSchema,
+  DEFAULT_ACCOUNT_ID,
+  type ChannelPlugin,
+  type OpenClawConfig,
+} from "openclaw/plugin-sdk";
 import type { Page } from "playwright-core";
 import { completeGuestFlow } from "./browser/guest-flow.js";
 import { launchChrome } from "./browser/launch.js";
+import { WhatsAppGuestConfigSchema } from "./config-schema.js";
 import { startGuestGateway } from "./inbound.js";
 import { sendMessage } from "./messaging/sender.js";
+import { whatsappGuestOnboardingAdapter } from "./onboarding.js";
 import { getWhatsAppGuestRuntime } from "./runtime.js";
 import { markRegistered } from "./session.js";
 import type { ResolvedWhatsAppGuestAccount, BrowserSession } from "./types.js";
@@ -47,10 +56,12 @@ export const whatsappGuestPlugin: ChannelPlugin<ResolvedWhatsAppGuestAccount> = 
     docsPath: "/channels/whatsapp-guest",
     order: 56,
   },
+  onboarding: whatsappGuestOnboardingAdapter,
   capabilities: {
     chatTypes: ["direct"],
   },
   reload: { configPrefixes: [`channels.${CHANNEL_ID}`] },
+  configSchema: buildChannelConfigSchema(WhatsAppGuestConfigSchema),
   config: {
     listAccountIds: (cfg) => {
       const section = (cfg.channels as Record<string, unknown>)?.[CHANNEL_ID] as
@@ -156,12 +167,17 @@ export const whatsappGuestPlugin: ChannelPlugin<ResolvedWhatsAppGuestAccount> = 
       });
 
       // Launch browser.
+      // Resolve relative paths against home directory (gateway cwd may be /).
+      const home = os.homedir();
+      const resolveDir = (dir: string) =>
+        path.isAbsolute(dir) ? dir : path.join(home, ".openclaw", dir);
+
       const config = {
         inviteUrl: account.inviteUrl,
         guestName: account.guestName,
         headless: false,
-        userDataDir: account.userDataDir,
-        screenshotDir: account.screenshotDir,
+        userDataDir: resolveDir(account.userDataDir),
+        screenshotDir: resolveDir(account.screenshotDir),
         greetingMessage: account.greetingMessage,
       };
 
